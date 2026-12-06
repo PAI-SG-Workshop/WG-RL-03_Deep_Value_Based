@@ -18,13 +18,13 @@ Model information in this README is generated from the working-group model list 
 | E08 | n-step DQN | E04 → n-step returns | [MountainCar](MountainCar/E08_n_step_DQN.py) | Done | E-20, E(Gym)-07 | V30 01_08 |
 | E09 | Noisy Networks | E04 → NoisyLinear layers, no ε-greedy | [MountainCar](MountainCar/E09_Noisy_Net.py) | Done | E-21, E(Gym)-05 | V30 01_06 |
 | E10 | C51 | E04 → categorical return distribution, projected target | [MountainCar](MountainCar/E10_C51.py) | Done | E-22.23, E(Gym)-06 | V30 01_07 |
-| E11 | QR-DQN | E10 → learn quantile locations, quantile Huber loss | planned: MountainCar | Planned | E-22.24 | V30 01_07 |
-| E12 | IQN | E11 → sampled quantile fractions as input | planned: MountainCar | Planned | E-22.25 | V30 01_07 |
-| E13 | FQF | E12 → learned quantile fractions | planned: MountainCar | Planned | E-22.26 | V30 01_07 |
+| E11 | QR-DQN | E10 → learn quantile locations, quantile Huber loss | [MountainCar](MountainCar/E11_QR_DQN.py) | Done | E-22.24 | V30 01_07 |
+| E12 | IQN | E11 → sampled quantile fractions as input | [MountainCar](MountainCar/E12_IQN.py) | Done | E-22.25 | V30 01_07 |
+| E13 | FQF | E12 → learned quantile fractions | [MountainCar](MountainCar/E13_FQF.py) | Done | E-22.26 | V30 01_07 |
 | E14 | Rainbow | E04 → Double + PER + Dueling + Noisy + C51 + n-step | [MountainCar](MountainCar/E14_Rainbow.py) | Done | E-29, E(Gym)-08 | V30 01_09 |
 | E15 | DQN + n-step + PER | E04 → n-step returns + prioritized replay | [MountainCar](MountainCar/E15_DQN_n_step_PER.py) | Done |  | V30 01_09 |
 
-10 of 13 models have code.
+13 of 13 models have code.
 
 ## Results (report seeds 10-14)
 
@@ -353,6 +353,116 @@ for episode = 1, M do
                     m_l += p_i(s', a*; θ_targ) (u − b_i),  m_u += p_i(s', a*; θ_targ) (b_i − l)
                 Reset gradient dθ ← 0
                 Take a gradient descent step on the cross-entropy − Σ_i m_i log p_i(s, a; θ)   ◀
+                if total_step mod C = 0 then
+                    θ_targ ← θ   (hard target update)
+                Decay ε
+            end for
+        end if
+    end for
+end for
+```
+
+### E11 QR-DQN
+
+Parent: E10 · Change: learn quantile locations, quantile Huber loss
+
+```text
+Input  : quantile network Z_i(s, a; θ) at fixed fractions τ̂_i = (2i − 1) / 2N, i = 1 … N;  Q(s, a) = mean_i Z_i(s, a)   ◀
+Target : Q(s, a; θ_targ),  θ_targ ← θ
+Parameters : learning rate α, discount γ, batch size |B|, number of quantiles N, Huber threshold κ   ◀
+Initialize replay memory D to capacity N
+total_step ← 0,  policy_update_freq ← C
+trial_step ← T
+Set ε_max, ε_min and the ε decay schedule
+for episode = 1, M do
+    done ← False
+    Reset the environment and observe s_1   (seed only at the first episode)
+    for t = 1, T do   (or while not done)
+        With probability ε select a random action a_t, otherwise a_t ← argmax_a Q(s_t, a; θ)
+        Execute a_t in the environment
+        Observe r_t, s_{t+1} and d_t   (d_t = 1 only if s_{t+1} is terminal; time-limit truncation is not terminal)
+        Store (s_t, a_t, r_t, s_{t+1}, d_t) in D
+        s_t ← s_{t+1}
+        if it is time to update then
+            for j = 1, (number of updates) do
+                Sample a random minibatch B = {(s, a, r, s', d)} from D
+                a* ← argmax_a Q(s', a; θ_targ),   y_j ← r + γ (1 − d) Z_j(s', a*; θ_targ) for j = 1 … N   ◀
+                Reset gradient dθ ← 0
+                Take a gradient descent step on the quantile Huber loss Σ_i mean_j [ |τ̂_i − 1{y_j − Z_i < 0}| · L_κ(y_j − Z_i) / κ ]   ◀
+                if total_step mod C = 0 then
+                    θ_targ ← θ   (hard target update)
+                Decay ε
+            end for
+        end if
+    end for
+end for
+```
+
+### E12 IQN
+
+Parent: E11 · Change: sampled quantile fractions as input
+
+```text
+Input  : implicit quantile network Z_τ(s, a; θ), τ ~ U(0, 1) embedded by ReLU(Σ_k cos(π k τ) w_k + b);  Q(s, a) = mean over K sampled τ   ◀
+Target : Q(s, a; θ_targ),  θ_targ ← θ
+Parameters : α, γ, |B|, online fractions N, target fractions N', action-selection fractions K, κ   ◀
+Initialize replay memory D to capacity N
+total_step ← 0,  policy_update_freq ← C
+trial_step ← T
+Set ε_max, ε_min and the ε decay schedule
+for episode = 1, M do
+    done ← False
+    Reset the environment and observe s_1   (seed only at the first episode)
+    for t = 1, T do   (or while not done)
+        With probability ε select a random action a_t, otherwise a_t ← argmax_a Q(s_t, a; θ)
+        Execute a_t in the environment
+        Observe r_t, s_{t+1} and d_t   (d_t = 1 only if s_{t+1} is terminal; time-limit truncation is not terminal)
+        Store (s_t, a_t, r_t, s_{t+1}, d_t) in D
+        s_t ← s_{t+1}
+        if it is time to update then
+            for j = 1, (number of updates) do
+                Sample a random minibatch B = {(s, a, r, s', d)} from D
+                Sample τ_i (i ≤ N) and τ'_j (j ≤ N');  a* ← argmax_a Q(s', a; θ_targ),   y_j ← r + γ (1 − d) Z_{τ'_j}(s', a*; θ_targ)   ◀
+                Reset gradient dθ ← 0
+                Take a gradient descent step on the quantile Huber loss Σ_i mean_j [ |τ_i − 1{y_j − Z_i < 0}| · L_κ(y_j − Z_i) / κ ]   ◀
+                if total_step mod C = 0 then
+                    θ_targ ← θ   (hard target update)
+                Decay ε
+            end for
+        end if
+    end for
+end for
+```
+
+### E13 FQF
+
+Parent: E12 · Change: learned quantile fractions
+
+```text
+Input  : quantile network Z_τ(s, a; θ) + fraction proposal network P(s; ω): 0 = τ_0 < τ_1 < … < τ_N = 1,  τ̂_i = (τ_i + τ_{i+1}) / 2;   ◀
+    Q(s, a) = Σ_i (τ_{i+1} − τ_i) Z_{τ̂_i}(s, a)
+Target : Q(s, a; θ_targ),  θ_targ ← θ
+Parameters : α, γ, |B|, number of fractions N, κ, fraction learning rate α_ω, entropy weight   ◀
+Initialize replay memory D to capacity N
+total_step ← 0,  policy_update_freq ← C
+trial_step ← T
+Set ε_max, ε_min and the ε decay schedule
+for episode = 1, M do
+    done ← False
+    Reset the environment and observe s_1   (seed only at the first episode)
+    for t = 1, T do   (or while not done)
+        With probability ε select a random action a_t, otherwise a_t ← argmax_a Q(s_t, a; θ)
+        Execute a_t in the environment
+        Observe r_t, s_{t+1} and d_t   (d_t = 1 only if s_{t+1} is terminal; time-limit truncation is not terminal)
+        Store (s_t, a_t, r_t, s_{t+1}, d_t) in D
+        s_t ← s_{t+1}
+        if it is time to update then
+            for j = 1, (number of updates) do
+                Sample a random minibatch B = {(s, a, r, s', d)} from D
+                Fractions τ̂ from P(s'; ω);  a* ← argmax_a Q(s', a; θ_targ),   y_j ← r + γ (1 − d) Z_{τ̂_j}(s', a*; θ_targ)   ◀
+                Reset gradient dθ ← 0
+                Take a gradient descent step on the quantile Huber loss Σ_i mean_j [ |τ̂_i − 1{y_j − Z_i < 0}| · L_κ(y_j − Z_i) / κ ]   (fractions τ̂_i from P(s; ω))   ◀
+                Update ω by the 1-Wasserstein gradient ∂W₁/∂τ_i = 2 Z_{τ_i} − Z_{τ̂_i} − Z_{τ̂_{i−1}}  minus an entropy bonus   ◀
                 if total_step mod C = 0 then
                     θ_targ ← θ   (hard target update)
                 Decay ε
