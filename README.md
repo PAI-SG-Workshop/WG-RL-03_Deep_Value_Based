@@ -40,8 +40,11 @@ Model information in this README is generated from the working-group model list 
 | DQN_n_step_PER_MountainCar | 5 | 3/5 | 842 | -150.414 | - |
 | Double_DQN_MountainCar | 5 | 3/5 | 1473 | -147.054 | - |
 | Dueling_DQN_MountainCar | 5 | 3/5 | 1499 | -155.440 | - |
+| FQF_MountainCar | 5 | 0/5 | - | -198.310 | - |
+| IQN_MountainCar | 5 | 1/5 | 1767 | -183.050 | - |
 | Noisy_Net_MountainCar | 5 | 0/5 | - | -200.000 | - |
 | PER_MountainCar | 5 | 1/5 | 1393 | -156.604 | - |
+| QR_DQN_MountainCar | 5 | 0/5 | - | -200.000 | - |
 | Rainbow_MountainCar | 5 | 4/5 | 658 | -121.560 | - |
 | n_step_DQN_MountainCar | 5 | 2/5 | 1610 | -163.370 | - |
 
